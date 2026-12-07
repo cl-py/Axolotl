@@ -2,13 +2,14 @@
  * @Project: Axolotl
  * @Creators: Claudia Varnas, Eduardo Murillo
  *
- * @details This is the file that attaches the eBPF programs to their specified attachment points that are 
- *          specified in the eBPF programs. This also does the building for all components of the transactions 
- *          between producers and consumer roles that the user space and kernel space hold.
+ * @details 
+ * This is the file that attaches the eBPF programs to their specified attachment points that are 
+ * specified in the eBPF programs. This also does the building for all components of the transactions 
+ * between producers and consumer roles that the user space and kernel space hold.
  */
 
 
-// use std::library::function
+/*  use std::library::function */
 use std::mem::MaybeUninit;                  //allows for safe memory allocation without initialization
 use std::time::Duration;                    //Imports time types (seconds, etc)
 use std::os::unix::io::AsFd as  _; 
@@ -51,12 +52,14 @@ enum TopLevelCommand{
         #[command(subcommand)]
         cmd: ProgramToDetach
     },
-    // NOTE: More programs would go below here, once we add them.
+    /* TODO: More programs would go below here, once we add them. */
     
 }
 
-// NOTE: This version of ipfilter takes one optional ip if passed with add command.
-// Using a String type, it can likely not take more than one ip at a time as of right now.
+/**
+ * NOTE: This version of ipfilter takes one optional ip if passed with add command.
+ * Using a String type, it can likely not take more than one ip at a time as of right now.
+ */ 
 #[derive(Subcommand)]
 enum IpFilterCommand{
     Add{
@@ -106,18 +109,26 @@ fn run_filter(cmd: IpFilterCommand) -> Result<(), libbpf_rs::Error>{
     let open_skeleton = skeleton_builder.open(&mut open_object).unwrap(); 
     let mut skeleton = open_skeleton.load().unwrap();
     
-    //assigns attack to something so its not destructed after it executes..was causing a silent crash
+    /* assigns attach to something so its not destructed after it executes..was causing a silent crash */
     let mut __link_state = skeleton.attach();
 
     /************** builds the hook for the traffic control layer **************/
     let mut tc_builder = TcHookBuilder::new(skeleton.progs.tc_ingress.as_fd());
     tc_builder.ifindex(if_nametoindex("wlo1").unwrap() as i32).handle(1).priority(1); //configurations for hook
+
+    /**
+     * assigns which direction to attach to
+     * 
+     * INGRESS = Incoming
+     * EGRESS = Outgoing
+     */
     let mut ingress = tc_builder.hook(TC_INGRESS); // assigns which direction to attach to
     ingress.create()?; //creates new interface for the hook
     ingress.attach()?; // attaches the hook
 
     /************** creates new user ring buffer **************/
     let mut user_ring = libbpf_rs::UserRingBuffer::new(&skeleton.maps.user_ring).unwrap();
+
     // we only want to pass args to userbuf if the user has made some change to the filtering
     if let Some(ip) = parsed_ip{
         userbuf::pass_arguments(&mut user_ring, ip);
@@ -136,7 +147,7 @@ fn run_filter(cmd: IpFilterCommand) -> Result<(), libbpf_rs::Error>{
     let ringbuf = builder.build().unwrap(); // builds the buffer
     while ringbuf.poll(Duration::MAX).is_ok(){}; //continuously polls ring buffer
 
-    Ok(())
+    Ok(()) 
 }
 
 /**
@@ -149,7 +160,7 @@ fn run_filter(cmd: IpFilterCommand) -> Result<(), libbpf_rs::Error>{
  */
 fn main() -> Result<(), libbpf_rs::Error>{
 
-    /************** Parsing command-line arguments **************/
+    /* Parsing command-line arguments */
     let args = Cli::parse();
 
     match args.cmd {

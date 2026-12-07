@@ -12,4 +12,4 @@ struct PacketEvent{
     char protocol[];
 };
 
-#endif
+#endif //__DEFS_H

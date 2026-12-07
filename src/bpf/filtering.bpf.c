@@ -4,6 +4,9 @@
  * @brief bpf prog for filtering based off ip
  * 
  * @details
+ * This file is the eBPF program that handles the filtering logic for Axolotl. 
+ * It filters based on IP addresses passed through by the userspace program, 
+ * and sends any blocked packets to userspace for reporting.
  */
 
 #include <linux/bpf.h>
@@ -28,10 +31,10 @@ struct{											//	User ring takes data from user space.
     __uint(max_entries, 256 * 1024);			//  set by the client.
 } user_ring SEC(".maps");						//
 
-struct {										//
-	__uint(type, BPF_MAP_TYPE_RINGBUF);			//
-	__uint(max_entries, 256 * 1024);			//
-} events SEC(".maps");							//
+struct {										// Ringbuffer that takes data to the userspace
+	__uint(type, BPF_MAP_TYPE_RINGBUF);			// from the kernel space. This is used when
+	__uint(max_entries, 256 * 1024);			// packets are dropped and sent to the userspace
+} events SEC(".maps");							// for analysis.
 
 /**==========================================================================================*
  * 										 	 Code	   									     *
@@ -53,8 +56,11 @@ static long user_ringbuf_callback(struct bpf_dynptr *dynptr, void *context)
 
     data = bpf_dynptr_data(dynptr, 0, sizeof(*data));
     if (!data)
-        return 0;
-    bpf_printk("PLACEHOLDER: %s",data->message);
+        return 1;
+	
+	/* Print the IP that was received. Seen in trace_pipe */
+    bpf_printk("PLACEHOLDER: %s", data->message);
+
     return 0;
 }
 
@@ -76,9 +82,10 @@ int tc_ingress(struct __sk_buff *ctx)
 	struct ethhdr *eth;
 	struct iphdr *iph;
 
-	bpf_printk("done~");
+	// bpf_printk("done~");
 
 	if (ctx->protocol == bpf_htons(ETH_P_IP)){
+
 		eth = data;
 		if ((void*)(eth + 1) > data_end)
 			return TC_ACT_OK;
@@ -86,13 +93,16 @@ int tc_ingress(struct __sk_buff *ctx)
 
 		if ((void*)(iph + 1) > data_end)
 			return TC_ACT_OK;
+
 		// can be viewed at /sys/kernel/tracing/trace_pipe
 		bpf_printk("got IPv4 packet from: %pI4, incoming to %pI4\n", &iph->saddr, &iph->daddr);
 
 	}else if (ctx->protocol == bpf_htons(ETH_P_IPV6)){
+
 		// IPv6 Packet
 		return TC_ACT_OK;
 	}else{
+		
 		// All other traffic
 		return TC_ACT_OK;
 	}

@@ -5,7 +5,6 @@ TARGET_DIR := target/release
 BINARY_NAME := Axolotl
 BPF_NAME := filtering
 BPFTOOL_OUTPUT ?= $(abspath $(OUTPUT)/bpftool)
-# BPFTOOL ?= bpftool
 BPFTOOL ?= /usr/sbin/bpftool
 ARCH ?= $(shell uname -m | sed 's/x86_64/x86/' \
 			 | sed 's/arm.*/arm/' \

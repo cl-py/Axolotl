@@ -23,10 +23,15 @@ pub struct EventHandler{
 }
 
 impl EventHandler{
+    /**
+     * 
+     */
+    
     //returns itself
     pub fn new() -> Self{
         Self{}
     }
+
     //returns nothing
     // callback function for kernel ringbuffer
     pub fn handle(&self, data: &[u8]){
