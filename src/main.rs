@@ -23,7 +23,6 @@ use libbpf_rs::TC_INGRESS;
 
 /* import the eBPF program */
 mod filtering{include!(concat!(env!("OUT_DIR"), "/filtering.skel.rs"));}
-mod logging{include!(concat!(env!("OUT_DIR"), "/logging.skel.rs"));}
 
 /* other rust files */
 mod event;
@@ -48,10 +47,6 @@ enum TopLevelCommand{
         #[command(subcommand)]
         cmd: IpFilterCommand
     },
-    Detach{
-        #[command(subcommand)]
-        cmd: ProgramToDetach
-    },
     /* TODO: More programs would go below here, once we add them. */
     
 }
@@ -65,44 +60,45 @@ enum IpFilterCommand{
     Add{
         ip: String
     },
-
     Del{
         ip: String
     },
-
-    Ls,
 }
 
 /**==========================================================================================*
  * 									    Axolotl Code	   								     *
  *===========================================================================================*/
 
+
 /**
- * @brief
+ * @brief run filter on the tc layer
  * 
- * @param
- * @return
+ * @param ip from CLI
+ * @return success or error
  * 
  * @details
+ * This attaches the ebpf program to its hook point. 
+ * It then constructs all ringbuffers and sends the information
+ * to the kernel space. Following that, it begins polling the event
+ * ringbuffer so that we can recieve dropped packets.
  */
-fn run_filter(cmd: IpFilterCommand) -> Result<(), libbpf_rs::Error>{
-
+fn run_filer(cmd: IpFilterCommand) -> Result<(), libbpf_rs::Error>{
+    
     let mut parsed_ip: Option<u32> = None;
+    let mut filter_action = 0;
 
     match cmd {
         IpFilterCommand::Add {ip} => {
             parsed_ip = Some(lib::parseip(&ip)?);
+            filter_action = userbuf::BLOCK_IP;
         }
         IpFilterCommand::Del {ip} => {
-            println!("del Command not implemented.");
+            parsed_ip = Some(lib::parseip(&ip)?);
+            filter_action = userbuf::UNBLOCK_IP;
         }
-        IpFilterCommand::Ls => {
-            println!("ls Command not implemented.");
-        }
-
     }
 
-    /************** Initialize BPF Skeleton **************/
+     /************** Initialize BPF Skeleton **************/
     //                      (eBPFname)SkelBuilder
     let skeleton_builder = FilteringSkelBuilder::default();
     let mut open_object = MaybeUninit::uninit();
@@ -145,24 +141,19 @@ fn run_filter(cmd: IpFilterCommand) -> Result<(), libbpf_rs::Error>{
                 }).unwrap(); //passes the handler into the ringbuffer as the callback
 
     let ringbuf = builder.build().unwrap(); // builds the buffer
+
     while ringbuf.poll(Duration::MAX).is_ok(){}; //continuously polls ring buffer
 
+    ingress.detach()?;
     Ok(()) 
 }
 
-/**
- * @brief
- * 
- * @param
- * @return
- * 
- * @details
- */
 fn main() -> Result<(), libbpf_rs::Error>{
 
     /* Parsing command-line arguments */
     let args = Cli::parse();
 
+    /* Matching with the type of command passed through CLI */
     match args.cmd {
         TopLevelCommand::Ipfilter {cmd} => {
             run_filter(cmd)?;
